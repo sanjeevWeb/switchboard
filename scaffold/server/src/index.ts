@@ -24,6 +24,7 @@ import { createServer } from 'node:http';
 import { config } from './config.js';
 import { getDb, pingMongo, closeMongo } from './db.js';
 import { getRedis, pingRedis, closeRedis } from './redis.js';
+import { ensureIndexes, seedWorkspaces } from './models/indexes.js';
 
 const app = express();
 
@@ -76,12 +77,33 @@ process.once('SIGTERM', () => {
   void shutdown('SIGTERM');
 });
 
+// async function startServer(): Promise<void> {
+//   // Do not accept traffic until required dependencies are available.
+//   await Promise.all([
+//     getDb(),
+//     getRedis().ping(),
+//   ]);
+
+//   await new Promise<void>((resolve, reject) => {
+//     server.once('error', reject);
+
+//     server.listen(config.port, () => {
+//       server.off('error', reject);
+//       resolve();
+//     });
+//   });
+
+//   console.log(`Server running on http://localhost:${config.port}`);
+// }
+
 async function startServer(): Promise<void> {
-  // Do not accept traffic until required dependencies are available.
-  await Promise.all([
-    getDb(),
-    getRedis().ping(),
-  ]);
+  const db = await getDb();
+
+  await getRedis().ping();
+
+  // Prepare the durable data model before accepting requests.
+  await ensureIndexes(db);
+  await seedWorkspaces(db);
 
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject);
